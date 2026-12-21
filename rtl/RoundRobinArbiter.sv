@@ -34,62 +34,79 @@
 //                                                                          
 // ============================================================================
 //
-/*
-module roundRobin(rst, clk, ce, req, lock, sel, sel_enc);
-parameter N = 8;
+
+module RoundRobinArbiter(rst, clk, ce, req, hold, grant, grant_enc);
+parameter NumRequests = 8;
+localparam N = NumRequests;
 input rst;				// reset
 input clk;				// clock
 input ce;				// clock enable
 input [N-1:0] req;		// request
-input [N-1:0] lock;		// lock selection
-output reg [N-1:0] sel;		// select, one hot
-output reg [$clog2(N):0] sel_enc;	// select, encoded
+input hold;		        // hold onto selection
+output reg [N-1:0] grant;		// select, one hot
+output reg [$clog2(N):0] grant_enc;	// select, encoded
 
 integer n;
-reg [N-1:0] nextGrant;	// unrotated value of grant
-reg [N*2-1:0] rgrnts;
+reg [$clog2(N):0] next_grant_enc;
+reg [N-1:0] next_grant;	// unrotated value of grant
+reg [N-1:0] rgrnts;
 reg [N*2-1:0] reqs;
-reg [N*2-1:0] sels;
-reg [N-1:0] base;
+reg [$clog2(N):0] base;
+wire [4:0] fo16;
 
+`ifndef SYNTHESIS
+always_comb
+	if (N > 15 || N < 1) begin
+		$display("RoundRobinArbiter: bad number of requests: %d, limited to 1 to 15", N);
+		$finish;
+	end
+`endif
+
+// Rotate requests around according to base.
 always_comb
 	reqs = {req,req};
 always_comb
-	rgrnts = reqs & ~(reqs-base);
-// nextGrant should be one-hot
-always_comb
-	nextGrant = {rgrnts[N*2-1:N]|rgrnts[N-1:0]};
+	rgrnts = (reqs >> base) | (reqs << (N-base));
 
+// Find the first one.
+find_one16 ufo16 (.which(1), .i({16'd0,rgrnts}), .o(fo16));
+
+always_comb
+	next_grant_enc = fo16==5'd31 ? grant_enc : (fo16 + base) % N;
+
+// next_grant should be one-hot
+always_comb
+	next_grant = {16'd0,req[next_grant_enc]} << next_grant_enc;
+
+// Every time a selection is made, increment the rotating base.
 always_ff @(posedge clk)
 	if (rst)
-		base <= 2'd1;
+		base <= 5'd1;
 	else if (ce) begin
-		if ((lock & sel)=='d0)
-			base <= {base[N-2:0],base[N-1]};
+		if (!hold)
+			base <= (base + 5'd1) % N;
 	end
 
 // Assign the next owner, if isn't locked
 always_ff @(posedge clk)
 	if (rst)
-		sel <= 'h0;
+		grant <= {N{1'b0}};
 	else if (ce)
-		if ((lock & sel)=='d0) begin
-			sel <= nextGrant;
+		if (!hold) begin
+			grant <= next_grant;
 		end
 
 always_ff @(posedge clk)
 	if (rst)
-		sel_enc <= 'd0;
+		grant_enc <= 5'd0;
 	else if (ce)
-		if ((lock & sel)=='d0) begin
-			sel_enc <= {$clog2(N)+1{1'b1}};
-			for (n = 0; n < N; n = n + 1)
-				if (nextGrant[n])
-					sel_enc <= n;
-			end
+		if (!hold) begin
+			grant_enc <= next_grant_enc;
+		end
 
 endmodule
-*/
+
+/*
 module RoundRobinArbiter #(
   parameter NumRequests = 8
 ) (
@@ -133,9 +150,9 @@ module RoundRobinArbiter #(
 	begin
 		grant = (maskedReq == '0) ? unmaskedGrant : maskedGrant;
   	grant_enc = (maskedReq == '0) ? unmaskedGrant_enc : maskedGrant_enc;
-		if (grant=='0 && hold)
+		if (hold)
 			grant_enc = prevGrantEnc;
-		if (grant=='0 && hold)
+		if (hold)
 			grant = prevGrant;
 	end
 
@@ -188,3 +205,4 @@ module Arbiter #(
   end
 
 endmodule
+*/

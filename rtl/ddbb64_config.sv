@@ -1,7 +1,7 @@
 `timescale 1ns / 1ps
 // ============================================================================
 //        __
-//   \\__/ o\    (C) 2024-2025  Robert Finch, Waterloo
+//   \\__/ o\    (C) 2024-2026  Robert Finch, Waterloo
 //    \  __ /    All rights reserved.
 //     \/_//     robfinch<remove>@finitron.ca
 //       ||
@@ -117,17 +117,13 @@ reg [NIRQ-1:0] irq_req;
 reg [NIRQ-1:0] irq_i2;
 
 // IRQ FIFO signals
-wire rst = rst_i;
-wire wr_clk = clk_i;
 reg rd_en,wr_en,rd_en1,wr_en1;
 reg irq_sleep;
-wire rd_rst_busy,wr_rst_busy;
+wire rd_rst_i_busy,wr_rst_i_busy;
 wire data_valid;
 wire empty;
 
 // RAM / ROM signals
-wire rsta = rst_i;
-wire clka = clk_i;
 wire [7:0] wea = {8{req_i.we & cs_config_i}} && req_i.sel && req_i.adr[13:9]==5'd0;
 wire ena = 1'b1;
 wire [10:0] addra = req_i.adr[13:3];
@@ -482,7 +478,7 @@ if (ROM)
       .USE_MEM_INIT_MMI(0),          // DECIMAL
       .WAKEUP_TIME("disable_sleep"), // String
       .WRITE_DATA_WIDTH_A(64),       // DECIMAL
-      .WRITE_MODE_A("read_first"),   // String
+      .WRITE_MODE_A("read_first_i"),   // String
       .WRITE_PROTECT(1)              // DECIMAL
    )
    xpm_memory_spram_inst (
@@ -494,7 +490,7 @@ if (ROM)
                                        // on the data output of port A.
 
       .addra(addra),                   // ADDR_WIDTH_A-bit input: Address for port A write and read operations.
-      .clka(clka),                     // 1-bit input: Clock signal for port A.
+      .clk_i(clk_i),                     // 1-bit input: Clock signal for port A.
       .dina(dina),                     // WRITE_DATA_WIDTH_A-bit input: Data input for port A write operations.
       .ena(ena),                       // 1-bit input: Memory enable signal for port A. Must be high on clock
                                        // cycles when read or write operations are initiated. Pipelined
@@ -511,7 +507,7 @@ if (ROM)
       .regcea(1'b1),	                 // 1-bit input: Clock Enable for the last register stage on the output
                                        // data path.
 
-      .rsta(rsta),                     // 1-bit input: Reset signal for the final port A output register stage.
+      .rst_i(rst_i),                     // 1-bit input: Reset signal for the final port A output register stage.
                                        // Synchronously resets output port douta to the value specified by
                                        // parameter READ_RESET_VALUE_A.
 
